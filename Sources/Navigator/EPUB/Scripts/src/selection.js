@@ -53,14 +53,6 @@ function getCurrentSelectionText() {
   if (selection.isCollapsed) {
     return undefined;
   }
-  const highlight = selection.toString();
-  const cleanHighlight = highlight
-    .trim()
-    .replace(/\n/g, " ")
-    .replace(/\s\s+/g, " ");
-  if (cleanHighlight.length === 0) {
-    return undefined;
-  }
   if (!selection.anchorNode || !selection.focusNode) {
     return undefined;
   }
@@ -82,6 +74,16 @@ function getCurrentSelectionText() {
   const textRange = TextRange.fromRange(range).relativeTo(document.body);
   const start = textRange.start.offset;
   const end = textRange.end.offset;
+
+  // Derive `highlight` from the same `textContent` source used for `before`/`after`
+  // below, so it is guaranteed to be an exact substring of `text`. This lets
+  // `rangeFromLocator()` (used to re-anchor and render highlight decorations) find
+  // an exact `indexOf` match instead of falling back to fuzzy matching, which can
+  // return a truncated range and drop trailing word(s) of the selection.
+  const highlight = text.slice(start, end);
+  if (highlight.trim().length === 0) {
+    return undefined;
+  }
 
   const snippetLength = 200;
 
