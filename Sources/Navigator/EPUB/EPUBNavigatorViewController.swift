@@ -543,7 +543,7 @@ open class EPUBNavigatorViewController: InputObservableViewController,
             frame: .zero,
             preloadPreviousPositionCount: hasPositions ? config.preloadPreviousPositionCount : 0,
             preloadNextPositionCount: hasPositions ? config.preloadNextPositionCount : 0,
-            isScrollEnabled: isPaginationViewScrollingEnabled
+            isScrollEnabled: arePageTurnGesturesEnabled && isPaginationViewScrollingEnabled
         )
         view.delegate = self
         view.backgroundColor = .clear
@@ -551,12 +551,46 @@ open class EPUBNavigatorViewController: InputObservableViewController,
     }
 
     private func invalidatePaginationView() {
-        guard let paginationView = paginationView else {
+        guard paginationView != nil else {
             return
         }
 
-        paginationView.isScrollEnabled = isPaginationViewScrollingEnabled
+        applyPageTurnGesturesEnabled()
         reloadSpreads()
+    }
+
+    /// Enables or disables the user's direct page-turn pan gestures: the
+    /// pagination scroll view and each loaded spread's paging scroll view.
+    ///
+    /// Host apps can disable these to drive page turns themselves (e.g. with a
+    /// custom page-curl transition) while programmatic navigation
+    /// (`goLeft`/`goRight`/`go(to:)`) remains fully functional. Scroll mode is
+    /// not affected.
+    public var arePageTurnGesturesEnabled: Bool = true {
+        didSet { applyPageTurnGesturesEnabled() }
+    }
+
+    private func applyPageTurnGesturesEnabled() {
+        guard let paginationView = paginationView else {
+            return
+        }
+        paginationView.isScrollEnabled = arePageTurnGesturesEnabled && isPaginationViewScrollingEnabled
+
+        // Never touch the vertical scrolling of scroll mode.
+        guard !settings.scroll else {
+            return
+        }
+        for (_, view) in paginationView.loadedViews {
+            (view as? EPUBSpreadView)?.scrollView.isScrollEnabled = arePageTurnGesturesEnabled
+        }
+    }
+
+    /// The web view rendering the currently visible spread.
+    ///
+    /// Exposed so a host app can snapshot the rendered page (e.g. for a custom
+    /// page-turn transition). Do not mutate its state.
+    public var visibleWebViewForSnapshot: WKWebView? {
+        (paginationView?.currentView as? EPUBSpreadView)?.webView
     }
 
     private var spreads: [EPUBSpread] = []
@@ -938,7 +972,7 @@ open class EPUBNavigatorViewController: InputObservableViewController,
         }
 
         view.backgroundColor = settings.effectiveBackgroundColor.uiColor
-        paginationView?.isScrollEnabled = isPaginationViewScrollingEnabled
+        applyPageTurnGesturesEnabled()
     }
 
     // MARK: - EPUB-specific extensions
@@ -1288,6 +1322,10 @@ extension EPUBNavigatorViewController: PaginationViewDelegate {
         let userContentController = spreadView.webView.configuration.userContentController
         delegate?.navigator(self, setupUserScripts: userContentController)
 
+        if !settings.scroll {
+            spreadView.scrollView.isScrollEnabled = arePageTurnGesturesEnabled
+        }
+
         return spreadView
     }
 
@@ -1295,6 +1333,7 @@ extension EPUBNavigatorViewController: PaginationViewDelegate {
         // Note that you should set the delegate before you load views
         // otherwise, when open the publication, you may miss the first
         // invocation.
+        applyPageTurnGesturesEnabled()
         updateCurrentLocation()
     }
 

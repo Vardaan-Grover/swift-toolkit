@@ -192,7 +192,9 @@ final class EPUBReflowableSpreadView: EPUBSpreadView {
         // the page turn is animated. The delay is roughly the length of the
         // animation.
         // TODO: completion should be implemented using scroll view delegates
-        try? await Task.sleep(seconds: 0.3)
+        if options.animated {
+            try? await Task.sleep(seconds: 0.3)
+        }
 
         return true
     }
